@@ -2,7 +2,7 @@
 //! This module returns raw hourly data; turning it into daily values is
 //! `data.rs`'s job.
 
-use crate::config::{DATA_END, DATA_START, HOURLY_VARS, STATIONS, TEST_START_YEAR, TIMEZONE};
+use crate::config::{DATA_END, DATA_START, GFS_MODEL, GFS_START, HOURLY_VARS, STATIONS, TIMEZONE};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -77,15 +77,15 @@ pub struct GfsRaw {
 }
 
 /// What GFS predicted `h` days ahead for the target location's temperature,
-/// from Open-Meteo's Previous Runs API. Only GFS 2 m temperature goes back to
-/// 2021, which is why the benchmark covers temperature only.
+/// from Open-Meteo's Previous Runs API (model chosen by `GFS_MODEL`). Only GFS
+/// 2 m temperature goes back to 2021, which is why the benchmark and the
+/// correction model cover temperature only.
 pub async fn fetch_gfs(horizons: &[usize]) -> Result<GfsRaw> {
     let vars: Vec<String> = horizons
         .iter()
         .map(|h| format!("temperature_2m_previous_day{h}"))
         .collect();
     let hourly_param = vars.join(",");
-    let start = format!("{TEST_START_YEAR}-01-01");
     let (lat, lon) = (STATIONS[0].1.to_string(), STATIONS[0].2.to_string());
 
     let body = cached_get(
@@ -93,10 +93,10 @@ pub async fn fetch_gfs(horizons: &[usize]) -> Result<GfsRaw> {
         &[
             ("latitude", lat.as_str()),
             ("longitude", lon.as_str()),
-            ("start_date", start.as_str()),
+            ("start_date", GFS_START),
             ("end_date", DATA_END),
             ("hourly", hourly_param.as_str()),
-            ("models", "gfs_seamless"),
+            ("models", GFS_MODEL),
             ("timezone", TIMEZONE),
         ],
     )
