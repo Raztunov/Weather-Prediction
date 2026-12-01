@@ -47,7 +47,8 @@ pub fn evaluate(
     let seasonal = mae(test.iter().map(|s| (s.clim, s.y_temp)));
 
     let ridge = Ridge::fit(&xtr, &ytr, lambda)?;
-    let ridge_mae = mae(test.iter().map(|s| (ridge.predict(&s.x) + s.clim, s.y_temp)));
+    let ridge_pred = ridge.predict(&xte)?;
+    let ridge_mae = mae(ridge_pred.iter().zip(&test).map(|(p, s)| (p + s.clim, s.y_temp)));
 
     let pred = forest_reg(&xtr, &ytr, &xte, &final_reg)?;
     let forest_mae = mae(pred.iter().zip(&test).map(|(p, s)| (p + s.clim, s.y_temp)));

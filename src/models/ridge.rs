@@ -1,54 +1,32 @@
-use anyhow::{Context, Result};
-use nalgebra::{DMatrix, DVector};
+use anyhow::Result;
+use smartcore::linalg::basic::matrix::DenseMatrix;
+use smartcore::linear::ridge_regression::{RidgeRegression, RidgeRegressionParameters};
 
-/// Ridge regression on standardised features, solved via the normal equations.
+/// Thin wrapper around smartcore's ridge regression, so the rest of the code
+/// deals in plain `Vec<Vec<f64>>` rows and never touches `DenseMatrix`.
+///
+/// `lambda` is smartcore's `alpha`. Features are standardised internally
+/// (`normalize = true`) and the intercept is not penalised.
 pub struct Ridge {
-    mean: Vec<f64>,
-    std: Vec<f64>,
-    w: DVector<f64>,
+    model: RidgeRegression<f64, f64, DenseMatrix<f64>, Vec<f64>>,
 }
 
 impl Ridge {
-    pub fn fit(x: &[Vec<f64>], y: &[f64], lambda: f64) -> Result<Self> {
-        let n = x.len();
-        let p = x[0].len();
-        let mean: Vec<f64> = (0..p)
-            .map(|c| x.iter().map(|r| r[c]).sum::<f64>() / n as f64)
-            .collect();
-        let std: Vec<f64> = (0..p)
-            .map(|c| {
-                let var = x.iter().map(|r| (r[c] - mean[c]).powi(2)).sum::<f64>() / n as f64;
-                var.sqrt().max(1e-9)
-            })
-            .collect();
-
-        // Column 0 is the intercept; the rest are standardised features.
-        let a = DMatrix::from_fn(n, p + 1, |r, c| {
-            if c == 0 {
-                1.0
-            } else {
-                (x[r][c - 1] - mean[c - 1]) / std[c - 1]
-            }
-        });
-        let yv = DVector::from_column_slice(y);
-        let at = a.transpose();
-        let mut gram = &at * &a;
-        for k in 1..=p {
-            gram[(k, k)] += lambda; // don't penalise the intercept
-        }
-        let w = gram
-            .lu()
-            .solve(&(&at * &yv))
-            .context("singular matrix in ridge fit")?;
-        Ok(Self { mean, std, w })
+    pub fn fit(x: &Vec<Vec<f64>>, y: &Vec<f64>, lambda: f64) -> Result<Self> {
+        let xm = DenseMatrix::from_2d_vec(x)?;
+        let model = RidgeRegression::fit(
+            &xm,
+            y,
+            RidgeRegressionParameters::default()
+                .with_alpha(lambda)
+                .with_normalize(true),
+        )?;
+        Ok(Self { model })
     }
 
-    pub fn predict(&self, row: &[f64]) -> f64 {
-        self.w[0]
-            + row
-                .iter()
-                .enumerate()
-                .map(|(c, v)| self.w[c + 1] * (v - self.mean[c]) / self.std[c])
-                .sum::<f64>()
+    /// Predict for a batch of rows.
+    pub fn predict(&self, x: &Vec<Vec<f64>>) -> Result<Vec<f64>> {
+        let xm = DenseMatrix::from_2d_vec(x)?;
+        Ok(self.model.predict(&xm)?)
     }
 }

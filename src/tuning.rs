@@ -56,7 +56,8 @@ fn cv_ridge(folds: &[Split], lambda: f64) -> Result<f64> {
     let mut total = 0.0;
     for (train, val) in folds {
         let r = Ridge::fit(&xs(train), &y_anom(train), lambda)?;
-        total += mae(val.iter().map(|s| (r.predict(&s.x), s.y_temp - s.clim)));
+        let pred = r.predict(&xs(val))?;
+        total += mae(pred.iter().zip(val).map(|(p, s)| (*p, s.y_temp - s.clim)));
     }
     Ok(total / folds.len() as f64)
 }
